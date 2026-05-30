@@ -29,6 +29,8 @@ document.addEventListener("DOMContentLoaded", () => {
   let pendingOp = null;
   let pendingA = null;
   let justEvaluated = false;
+  let inputQueue = [];
+  let processing = false;
 
   // Generates and renders calculator buttons dynamically with aria attributes
   function renderButtons() {
@@ -55,7 +57,8 @@ document.addEventListener("DOMContentLoaded", () => {
   }
 
   // Handles digit entry, operator, and special command inputs
-  function handleInput(label) {
+  // Uses input queue to ensure sequential processing across async boundaries
+  async function handleInput(label) {
     errorEl.textContent = "";
 
     if (label === "C") {
@@ -63,99 +66,110 @@ document.addEventListener("DOMContentLoaded", () => {
       pendingOp = null;
       pendingA = null;
       justEvaluated = false;
+      inputQueue = [];
+      processing = false;
       updateDisplay("");
       return;
     }
 
-    if (label === "⌫") {
-      current = current.slice(0, -1);
+    inputQueue.push(label);
+    if (processing) return;
+    processing = true;
+
+    while (inputQueue.length > 0) {
+      const next = inputQueue.shift();
+
+      if (next === "⌫") {
+        current = current.slice(0, -1);
+        updateDisplay(current || "0");
+        continue;
+      }
+
+      if (next === "√") {
+        if (current === "") current = "0";
+        await callApi("sqrt", parseFloat(current), 0);
+        justEvaluated = true;
+        continue;
+      }
+
+      // Handles robust percentage logic for add/sub and mul/div modifiers
+      if (next === "%") {
+        if (current === "") current = "0";
+        const val = parseFloat(current);
+        if (pendingA !== null && ["+", "-"].includes(pendingOp)) {
+          // Find percentage of the base (pendingA)
+          await callApi("percentage", pendingA, val);
+        } else {
+          // Default to dividing the current value by 100
+          await callApi("percentage", val, 1);
+        }
+        justEvaluated = true;
+        continue;
+      }
+
+      if (["+", "-", "*", "/"].includes(next)) {
+        if (current === "" && pendingA === null) continue;
+        if (current === "") {
+          pendingOp = next;
+          continue;
+        }
+        if (pendingA !== null) {
+          await doPending(parseFloat(current));
+        }
+        pendingA = parseFloat(current);
+        pendingOp = next;
+        current = "";
+        justEvaluated = false;
+        continue;
+      }
+
+      if (next === "=") {
+        if (pendingOp === null || current === "") continue;
+        await doPending(parseFloat(current));
+        justEvaluated = true;
+        continue;
+      }
+
+      // Handle digit and decimal dot insertion
+      if (justEvaluated && next !== ".") {
+        current = "";
+        justEvaluated = false;
+      }
+      if (next === "." && current.includes(".")) continue;
+      current += next;
       updateDisplay(current || "0");
-      return;
     }
 
-    if (label === "√") {
-      if (current === "") current = "0";
-      callApi("sqrt", parseFloat(current), 0);
-      justEvaluated = true;
-      return;
-    }
-
-    // Handles robust percentage logic for add/sub and mul/div modifiers
-    if (label === "%") {
-      if (current === "") current = "0";
-      const val = parseFloat(current);
-      if (pendingA !== null && ["+", "-"].includes(pendingOp)) {
-        // Find percentage of the base (pendingA)
-        callApi("percentage", pendingA, val);
-      } else {
-        // Default to dividing the current value by 100
-        callApi("percentage", val, 1);
-      }
-      justEvaluated = true;
-      return;
-    }
-
-    if (["+", "-", "*", "/"].includes(label)) {
-      if (current === "" && pendingA === null) return;
-      if (current === "") {
-        pendingOp = label;
-        return;
-      }
-      if (pendingA !== null) {
-        doPending(parseFloat(current));
-      }
-      pendingA = parseFloat(current);
-      pendingOp = label;
-      current = "";
-      justEvaluated = false;
-      return;
-    }
-
-    if (label === "=") {
-      if (pendingOp === null || current === "") return;
-      doPending(parseFloat(current));
-      justEvaluated = true;
-      return;
-    }
-
-    // Handle digit and decimal dot insertion
-    if (justEvaluated && label !== ".") {
-      current = "";
-      justEvaluated = false;
-    }
-    if (label === "." && current.includes(".")) return;
-    current += label;
-    updateDisplay(current || "0");
+    processing = false;
   }
 
   // Evaluates any pending binary operation
-  function doPending(b) {
+  async function doPending(b) {
     if (!pendingOp || pendingA === null) return;
     const opMap = { "+": "add", "-": "subtract", "*": "multiply", "/": "divide" };
-    callApi(opMap[pendingOp], pendingA, b);
+    await callApi(opMap[pendingOp], pendingA, b);
     pendingOp = null;
     pendingA = null;
   }
 
   // Calls the backend calculate JSON API endpoint
-  function callApi(operation, a, b) {
-    fetch("/calculate", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ operation, a, b }),
-    })
-      .then((r) => r.json())
-      .then((data) => {
-        if (data.error) {
-          errorEl.textContent = data.error;
-          return;
-        }
-        current = String(data.result);
-        updateDisplay(current);
-      })
-      .catch(() => {
-        errorEl.textContent = "Nettverksfeil";
+  async function callApi(operation, a, b) {
+    try {
+      const response = await fetch("/calculate", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ operation, a, b }),
       });
+      const data = await response.json();
+      if (data.error) {
+        errorEl.textContent = data.error;
+        return;
+      }
+      current = String(data.result);
+      updateDisplay(current);
+    } catch {
+      errorEl.textContent = "Nettverksfeil";
+    }
   }
 
   // Safely updates the display element

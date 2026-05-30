@@ -9,7 +9,7 @@ En enkel, men komplett kalkulator-webapp bygget med **Flask** og ren **HTML/CSS/
 - **API:** REST-endepunkt (`POST /calculate`) for eksterne klienter
 - **UI:** Interaktivt kalkulatorgrensesnitt med tastaturstøtte
 - **Feilhåndtering:** Divisjon med null, sqrt av negativt tall, ugyldig input
-- **Tester:** 54 pytest-tester med full edge-case-dekning
+- **Tester:** 73 pytest-tester med full edge-case-dekning
 
 ## Kom i gang
 
@@ -52,7 +52,7 @@ Klikk på knappene eller bruk tastaturet:
 ## Tester
 
 ```bash
-pytest tests/ -v    # 54 tester
+pytest tests/ -v    # 73 tester
 ```
 
 ## Lisens
