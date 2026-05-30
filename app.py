@@ -1,5 +1,7 @@
 """Flask web app for the calculator — serves UI and JSON API."""
 
+import math
+
 from flask import Flask, request, jsonify, render_template
 
 from calculator import (
@@ -54,6 +56,9 @@ def calculate():
         b = float(b)
     except (ValueError, TypeError):
         return jsonify({"error": "a og b må være tall"}), 400
+
+    if not math.isfinite(a) or not math.isfinite(b):
+        return jsonify({"error": "a og b må være gyldige endelige tall"}), 400
 
     try:
         if operation == "sqrt":

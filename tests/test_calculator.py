@@ -162,3 +162,12 @@ class TestEdgeCases:
 
     def test_sqrt_large_number(self):
         assert sqrt(1_000_000) == pytest.approx(1000.0)
+
+    def test_power_negative_base_fractional_exponent_raises_error(self):
+        with pytest.raises(CalculatorError, match="Resultatet er ikke et reelt tall"):
+            power(-4, 0.5)
+
+    def test_power_overflow_raises_error(self):
+        with pytest.raises(CalculatorError, match="Resultatet er for stort"):
+            power(10, 1000)
+

@@ -143,3 +143,42 @@ class TestCalculatorRoutes:
         assert resp.status_code == 400
         data = resp.get_json()
         assert "error" in data
+
+    def test_calculate_power_negative_base_fractional_exponent(self, client):
+        resp = client.post(
+            "/calculate",
+            json={"operation": "power", "a": -4, "b": 0.5},
+        )
+        assert resp.status_code == 400
+        data = resp.get_json()
+        assert "error" in data
+        assert "reelt tall" in data["error"]
+
+    def test_calculate_power_overflow(self, client):
+        resp = client.post(
+            "/calculate",
+            json={"operation": "power", "a": 10, "b": 1000},
+        )
+        assert resp.status_code == 400
+        data = resp.get_json()
+        assert "error" in data
+        assert "for stort" in data["error"]
+
+    def test_calculate_nan_input(self, client):
+        resp = client.post(
+            "/calculate",
+            json={"operation": "add", "a": "nan", "b": 5},
+        )
+        assert resp.status_code == 400
+        data = resp.get_json()
+        assert "error" in data
+
+    def test_calculate_inf_input(self, client):
+        resp = client.post(
+            "/calculate",
+            json={"operation": "add", "a": "inf", "b": 5},
+        )
+        assert resp.status_code == 400
+        data = resp.get_json()
+        assert "error" in data
+
